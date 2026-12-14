@@ -1443,16 +1443,33 @@ export default function App() {
         });
       };
 
-      gsap.set(sections, { autoAlpha: 0, zIndex: 0 });
+      gsap.set(sections.slice(1), { autoAlpha: 0, zIndex: 0 });
+      if (sections[0]) {
+        gsap.set(sections[0], {
+          autoAlpha: 1,
+          opacity: 1,
+          visibility: 'visible',
+          zIndex: 1,
+        });
+      }
+      if (bgs[0]) {
+        gsap.set(bgs[0], {
+          autoAlpha: 1,
+          opacity: 1,
+          visibility: 'visible',
+        });
+      }
       gsap.set(metas.filter(Boolean), { autoAlpha: 0, pointerEvents: 'none' });
       if (statementKicker) gsap.set(statementKicker, { autoAlpha: 0, y: 14 });
+      syncBreakdownInstant(0);
       gsap.set(
         [breakdownCaptionRef.current, breakdownProgressRef.current].filter(
           Boolean,
         ),
-        { autoAlpha: 0 },
+        { autoAlpha: 1, opacity: 1, visibility: 'visible' },
       );
-      syncBreakdownInstant(0);
+      currentIndex = 0;
+      currentSceneRef.current = 0;
 
       const triggerBoundaryParallax = (directionSign: number) => {
         if (reducedMotion) return;
@@ -1763,8 +1780,13 @@ export default function App() {
         const isMobileDevice =
           window.innerWidth < 768 || skipHeroSplitText;
 
-        gsap.set(sections[index], { autoAlpha: 1, zIndex: 1 });
-        if (index === 0 && isMobileDevice) {
+        gsap.set(sections[index], {
+          autoAlpha: 1,
+          opacity: 1,
+          visibility: 'visible',
+          zIndex: 1,
+        });
+        if (index === 0 && (prevIndex < 0 || isMobileDevice)) {
           gsap.killTweensOf(bgs[index]);
           gsap.set(bgs[index], {
             autoAlpha: 1,
@@ -2000,12 +2022,15 @@ export default function App() {
           ].filter(Boolean);
           if (breakdownUi.length > 0) {
             gsap.killTweensOf(breakdownUi);
-            if (isMobileDevice) {
-              gsap.set(breakdownUi, {
-                autoAlpha: 1,
-                opacity: 1,
-                visibility: 'visible',
-              });
+            if (prevIndex < 0 || isMobileDevice) {
+              gsap.set(
+                [sections[0], bgs[0], ...breakdownUi].filter(Boolean),
+                {
+                  autoAlpha: 1,
+                  opacity: 1,
+                  visibility: 'visible',
+                },
+              );
             } else {
               tl.fromTo(
                 breakdownUi,
@@ -2895,6 +2920,7 @@ export default function App() {
                       }}
                       src={step.file}
                       alt={`Last Signal Shot 02 — ${step.title}`}
+                      loading="eager"
                       draggable={false}
                       referrerPolicy="no-referrer"
                       className={`h-full w-full object-cover will-change-transform select-none ${
