@@ -1714,135 +1714,157 @@ export default function App() {
           incomingHeading?.classList.contains('statement'),
         );
         const incomingMeta = metas[index];
+        const isMobileHeroEntry =
+          index === 1 && (window.innerWidth < 768 || skipHeroSplitText);
 
-        if (incomingMeta) {
-          gsap.killTweensOf(incomingMeta);
-          gsap.set(incomingMeta, { autoAlpha: 0, pointerEvents: 'none' });
-
-          if (incomingMeta === heroMeta2) {
-            const ctaParts = [statementCtaNote, ...statementCtaBtns].filter(
-              Boolean,
-            );
-            gsap.killTweensOf(ctaParts);
-            gsap.set(incomingMeta, { autoAlpha: 1, pointerEvents: 'none' });
-            tl.fromTo(
-              ctaParts,
-              {
-                y: 220 * U * dFactor,
-                scale: 0.78,
-                autoAlpha: 0,
-                transformOrigin: '50% 50%',
+        if (isMobileHeroEntry) {
+          gsap.killTweensOf(
+            [incomingHeading, incomingMeta].filter(Boolean),
+          );
+          ensureMobileHeroVisible();
+          tl.fromTo(
+            [incomingHeading, incomingMeta].filter(Boolean),
+            { y: 14 * dFactor },
+            {
+              y: 0,
+              duration: 0.55,
+              ease: 'power2.out',
+              onComplete: () => {
+                ensureMobileHeroVisible();
               },
+            },
+            0.12,
+          );
+        } else {
+          if (incomingMeta) {
+            gsap.killTweensOf(incomingMeta);
+            gsap.set(incomingMeta, { autoAlpha: 0, pointerEvents: 'none' });
+
+            if (incomingMeta === heroMeta2) {
+              const ctaParts = [statementCtaNote, ...statementCtaBtns].filter(
+                Boolean,
+              );
+              gsap.killTweensOf(ctaParts);
+              gsap.set(incomingMeta, { autoAlpha: 1, pointerEvents: 'none' });
+              tl.fromTo(
+                ctaParts,
+                {
+                  y: 220 * U * dFactor,
+                  scale: 0.78,
+                  autoAlpha: 0,
+                  transformOrigin: '50% 50%',
+                },
+                {
+                  y: 0,
+                  scale: 1,
+                  autoAlpha: 1,
+                  duration: 0.45,
+                  ease: 'power3.out',
+                  stagger: 0.04,
+                  onComplete: () => {
+                    gsap.set(incomingMeta, { pointerEvents: 'auto' });
+                  },
+                },
+                0.36,
+              );
+            } else {
+              tl.to(
+                incomingMeta,
+                {
+                  autoAlpha: 1,
+                  duration: 0.65,
+                  ease: 'power2.out',
+                  onComplete: () => {
+                    gsap.set(incomingMeta, {
+                      opacity: 1,
+                      visibility: 'visible',
+                      pointerEvents: 'auto',
+                    });
+                  },
+                },
+                0.62,
+              );
+            }
+          }
+
+          if (isStatement && incomingHeading && incomingSplit) {
+            gsap.set(incomingSplit.chars, { autoAlpha: 1, yPercent: 0 });
+            if (statementKicker) {
+              gsap.killTweensOf(statementKicker);
+              tl.fromTo(
+                statementKicker,
+                { autoAlpha: 0, y: 18 * dFactor },
+                { autoAlpha: 1, y: 0, duration: 0.7, ease: 'power2.out' },
+                0.42,
+              );
+            }
+            tl.fromTo(
+              incomingSplit.lines,
+              { y: 400 * U * dFactor },
               {
                 y: 0,
-                scale: 1,
-                autoAlpha: 1,
-                duration: 0.45,
-                ease: 'power3.out',
-                stagger: 0.04,
-                onComplete: () => {
-                  gsap.set(incomingMeta, { pointerEvents: 'auto' });
-                },
+                ease: 'power1.out',
+                stagger: { each: 0.02, from: 'start' },
               },
-              0.36,
+              0.45,
+            ).fromTo(
+              incomingHeading,
+              { scale: 0.7, autoAlpha: 0, transformOrigin: '0% 50%' },
+              { scale: 1, autoAlpha: 1, ease: 'power1.out' },
+              0.45,
             );
-          } else {
-            tl.to(
-              incomingMeta,
+          } else if (incomingHeading && incomingSplit) {
+            gsap.set(incomingHeading, {
+              scale: 1,
+              opacity: 1,
+              visibility: 'visible',
+            });
+            gsap.set(incomingSplit.lines, { y: 0 });
+            tl.fromTo(
+              incomingSplit.chars,
+              { autoAlpha: 0, yPercent: 150 * dFactor },
               {
                 autoAlpha: 1,
+                yPercent: 0,
+                duration: 1,
+                ease: 'power2',
+                stagger: { each: 0.02, from: 'random' },
+                onComplete: () => {
+                  if (
+                    incomingHeading === titleBlockRef.current &&
+                    window.innerWidth < 768
+                  ) {
+                    ensureMobileHeroVisible();
+                  }
+                },
+              },
+              0.35,
+            );
+          } else if (incomingHeading) {
+            gsap.killTweensOf(incomingHeading);
+            tl.fromTo(
+              incomingHeading,
+              { autoAlpha: 0, y: 18 * dFactor },
+              {
+                autoAlpha: 1,
+                opacity: 1,
+                visibility: 'visible',
+                y: 0,
                 duration: 0.65,
                 ease: 'power2.out',
                 onComplete: () => {
-                  gsap.set(incomingMeta, {
+                  gsap.set(incomingHeading, {
+                    autoAlpha: 1,
                     opacity: 1,
                     visibility: 'visible',
-                    pointerEvents: 'auto',
+                    y: 0,
+                    scale: 1,
                   });
                 },
               },
-              0.62,
+              0.25,
             );
           }
-        }
-
-        if (isStatement && incomingHeading && incomingSplit) {
-          gsap.set(incomingSplit.chars, { autoAlpha: 1, yPercent: 0 });
-          if (statementKicker) {
-            gsap.killTweensOf(statementKicker);
-            tl.fromTo(
-              statementKicker,
-              { autoAlpha: 0, y: 18 * dFactor },
-              { autoAlpha: 1, y: 0, duration: 0.7, ease: 'power2.out' },
-              0.42,
-            );
-          }
-          tl.fromTo(
-            incomingSplit.lines,
-            { y: 400 * U * dFactor },
-            {
-              y: 0,
-              ease: 'power1.out',
-              stagger: { each: 0.02, from: 'start' },
-            },
-            0.45,
-          ).fromTo(
-            incomingHeading,
-            { scale: 0.7, autoAlpha: 0, transformOrigin: '0% 50%' },
-            { scale: 1, autoAlpha: 1, ease: 'power1.out' },
-            0.45,
-          );
-        } else if (incomingHeading && incomingSplit) {
-          gsap.set(incomingHeading, {
-            scale: 1,
-            opacity: 1,
-            visibility: 'visible',
-          });
-          gsap.set(incomingSplit.lines, { y: 0 });
-          tl.fromTo(
-            incomingSplit.chars,
-            { autoAlpha: 0, yPercent: 150 * dFactor },
-            {
-              autoAlpha: 1,
-              yPercent: 0,
-              duration: 1,
-              ease: 'power2',
-              stagger: { each: 0.02, from: 'random' },
-              onComplete: () => {
-                if (
-                  incomingHeading === titleBlockRef.current &&
-                  window.innerWidth < 768
-                ) {
-                  ensureMobileHeroVisible();
-                }
-              },
-            },
-            0.35,
-          );
-        } else if (incomingHeading) {
-          gsap.killTweensOf(incomingHeading);
-          tl.fromTo(
-            incomingHeading,
-            { autoAlpha: 0, y: 18 * dFactor },
-            {
-              autoAlpha: 1,
-              opacity: 1,
-              visibility: 'visible',
-              y: 0,
-              duration: 0.65,
-              ease: 'power2.out',
-              onComplete: () => {
-                gsap.set(incomingHeading, {
-                  autoAlpha: 1,
-                  opacity: 1,
-                  visibility: 'visible',
-                  y: 0,
-                  scale: 1,
-                });
-              },
-            },
-            0.25,
-          );
         }
 
         const incomingChrome =
@@ -2140,18 +2162,46 @@ export default function App() {
       };
 
       gotoSceneRef.current = gotoSection;
+      if (introRevealedRef.current && currentIndex === -1) {
+        gotoSection(0, 1);
+      }
       stepBreakdownRef.current = stepBreakdown;
       selectBreakdownStepRef.current = selectBreakdownStep;
       stepShowcaseCardRef.current = stepShowcaseCard;
       selectShowcaseCardRef.current = selectShowcaseCard;
 
+      const isTouchObserver =
+        window.innerWidth < 768 || 'ontouchstart' in window;
+
       gsapObserver = Observer.create({
         type: 'wheel,touch,pointer',
         wheelSpeed: -1,
-        dragMinimum: 24,
+        dragMinimum: isTouchObserver ? 12 : 24,
         tolerance: 10,
-        preventDefault: false,
+        preventDefault: isTouchObserver,
+        allowClicks: isTouchObserver,
         ignore: 'iframe, input, [role="dialog"]',
+        ignoreCheck: (e) => {
+          const target = e.target as Element | null;
+          if (
+            modalOpenRef.current ||
+            Boolean(target?.closest('iframe, input, textarea, [role="dialog"]'))
+          ) {
+            return true;
+          }
+          if (currentIndex === 3) {
+            const aboutScroller =
+              sections[3]?.querySelector<HTMLElement>('.bg');
+            if (
+              aboutScroller &&
+              aboutScroller.scrollHeight > aboutScroller.clientHeight + 6 &&
+              (!target || aboutScroller.contains(target))
+            ) {
+              (e as Event & { _gsapAllow?: boolean })._gsapAllow = true;
+            }
+          }
+          return false;
+        },
         onDown: () => {
           if (modalOpenRef.current || animating) return;
           if (currentIndex === 0) {
@@ -2206,10 +2256,6 @@ export default function App() {
           gotoSection(currentIndex + 1, 1);
         },
       });
-
-      if (introRevealedRef.current) {
-        gotoSection(0, 1);
-      }
     };
 
     if (document.fonts?.ready) {
