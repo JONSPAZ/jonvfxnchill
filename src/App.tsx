@@ -394,6 +394,7 @@ export default function App() {
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
+    renderer.domElement.style.pointerEvents = 'none';
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
@@ -1157,10 +1158,53 @@ export default function App() {
 
     let gsapObserver: Observer | null = null;
     let nudgeTween: gsap.core.Timeline | null = null;
+    let fontsFallbackTimer: number | null = null;
+    let sceneInitRan = false;
     const splitInstances: SplitText[] = [];
 
+    const revealStaticHeroFallback = () => {
+      const heroSection = document.getElementById('home');
+      if (heroSection) {
+        heroSection.style.opacity = '1';
+        heroSection.style.visibility = 'visible';
+        heroSection.style.zIndex = '1';
+        const heroBg = heroSection.querySelector<HTMLElement>('.bg');
+        if (heroBg) {
+          heroBg.style.opacity = '1';
+          heroBg.style.visibility = 'visible';
+        }
+      }
+      const heroHeading = titleBlockRef.current;
+      if (heroHeading) {
+        heroHeading.style.backgroundImage =
+          'linear-gradient(138deg, #f3fdf8 0%, #dcf6e6 25%, #84c9a0 52%, #4ea175 78%, #2b6d4d 100%)';
+        heroHeading.style.webkitBackgroundClip = 'text';
+        heroHeading.style.backgroundClip = 'text';
+        heroHeading.style.color = 'transparent';
+        heroHeading.style.setProperty('-webkit-text-fill-color', 'transparent');
+        heroHeading.style.willChange = 'auto';
+        heroHeading.style.opacity = '1';
+        heroHeading.style.visibility = 'visible';
+      }
+      const heroMeta = heroMeta1Ref.current;
+      if (heroMeta) {
+        heroMeta.style.opacity = '1';
+        heroMeta.style.visibility = 'visible';
+        heroMeta.style.pointerEvents = 'auto';
+      }
+      currentSceneRef.current = 1;
+      setActiveScene(1);
+    };
+
     const setupSceneAnimations = () => {
-      if (disposed) return;
+      if (disposed || sceneInitRan) return;
+      sceneInitRan = true;
+      if (fontsFallbackTimer !== null) {
+        window.clearTimeout(fontsFallbackTimer);
+        fontsFallbackTimer = null;
+      }
+
+      try {
       measureMagneticBounds();
 
       const sections = Array.from(
@@ -1264,40 +1308,53 @@ export default function App() {
           });
           return;
         }
-        const split = new SplitText(
-          h,
-          isStatementHeading
-            ? {
-                type: 'chars,words,lines',
-                linesClass: 'clip-text',
-                autoSplit: true,
-                onSplit: (self) => {
-                  h._split = self;
-                  if (currentSceneRef.current === 3 && !isSceneAnimating) {
-                    gsap.set(h, { scale: 1, autoAlpha: 1 });
-                    gsap.set(self.lines, { y: 0 });
-                    gsap.set(self.chars, { autoAlpha: 1, yPercent: 0 });
-                  }
-                  measureAreaTextCoords();
+        try {
+          const split = new SplitText(
+            h,
+            isStatementHeading
+              ? {
+                  type: 'chars,words,lines',
+                  linesClass: 'clip-text',
+                  autoSplit: true,
+                  onSplit: (self) => {
+                    h._split = self;
+                    if (currentSceneRef.current === 3 && !isSceneAnimating) {
+                      gsap.set(h, { scale: 1, autoAlpha: 1 });
+                      gsap.set(self.lines, { y: 0 });
+                      gsap.set(self.chars, { autoAlpha: 1, yPercent: 0 });
+                    }
+                    measureAreaTextCoords();
+                  },
+                }
+              : {
+                  type: 'chars,words,lines',
+                  linesClass: 'clip-text',
+                  onSplit: (self) => {
+                    h._split = self;
+                    if (
+                      isHeroHeading &&
+                      currentSceneRef.current === heroSectionIndex &&
+                      !isSceneAnimating
+                    ) {
+                      ensureMobileHeroVisible();
+                    }
+                  },
                 },
-              }
-            : {
-                type: 'chars,words,lines',
-                linesClass: 'clip-text',
-                onSplit: (self) => {
-                  h._split = self;
-                  if (
-                    isHeroHeading &&
-                    currentSceneRef.current === heroSectionIndex &&
-                    !isSceneAnimating
-                  ) {
-                    ensureMobileHeroVisible();
-                  }
-                },
-              },
-        );
-        h._split = split;
-        splitInstances.push(split);
+          );
+          h._split = split;
+          splitInstances.push(split);
+        } catch (splitErr) {
+          console.error('[VFX] SplitText failed on heading:', splitErr);
+          if (isHeroHeading) {
+            applyDirectHeroGradient(h);
+          }
+          gsap.set(h, {
+            autoAlpha: 1,
+            opacity: 1,
+            visibility: 'visible',
+            scale: 1,
+          });
+        }
       });
 
       measureAreaTextCoords();
@@ -1493,6 +1550,19 @@ export default function App() {
           onComplete: () => {
             animating = false;
             isSceneAnimating = false;
+            if (index === 0) {
+              const breakdownVisibleEls = [
+                sections[0],
+                bgs[0],
+                breakdownCaptionRef.current,
+                breakdownProgressRef.current,
+              ].filter(Boolean);
+              gsap.set(breakdownVisibleEls, {
+                autoAlpha: 1,
+                opacity: 1,
+                visibility: 'visible',
+              });
+            }
             if (index === heroSectionIndex) {
               const heroVisibleEls = [
                 sections[heroSectionIndex],
@@ -2174,12 +2244,13 @@ export default function App() {
         window.innerWidth < 768 || 'ontouchstart' in window;
 
       gsapObserver = Observer.create({
+        target: window,
         type: 'wheel,touch,pointer',
         wheelSpeed: -1,
         dragMinimum: isTouchObserver ? 12 : 24,
         tolerance: 10,
-        preventDefault: isTouchObserver,
-        allowClicks: isTouchObserver,
+        preventDefault: true,
+        allowClicks: true,
         ignore: 'iframe, input, [role="dialog"]',
         ignoreCheck: (e) => {
           const target = e.target as Element | null;
@@ -2256,10 +2327,20 @@ export default function App() {
           gotoSection(currentIndex + 1, 1);
         },
       });
+      } catch (err) {
+        console.error('[VFX] Scene initialization failed:', err);
+        revealStaticHeroFallback();
+      }
     };
 
     if (document.fonts?.ready) {
-      document.fonts.ready.then(setupSceneAnimations);
+      fontsFallbackTimer = window.setTimeout(setupSceneAnimations, 1200);
+      document.fonts.ready
+        .then(setupSceneAnimations)
+        .catch((fontErr) => {
+          console.error('[VFX] document.fonts.ready failed:', fontErr);
+          setupSceneAnimations();
+        });
     } else {
       setupSceneAnimations();
     }
@@ -2406,6 +2487,10 @@ export default function App() {
       disposed = true;
       isAnimating = false;
       cancelAnimationFrame(rafId);
+      if (fontsFallbackTimer !== null) {
+        window.clearTimeout(fontsFallbackTimer);
+        fontsFallbackTimer = null;
+      }
       if (scrollIdleTimerRef.current !== null) {
         window.clearTimeout(scrollIdleTimerRef.current);
         scrollIdleTimerRef.current = null;
@@ -2473,7 +2558,7 @@ export default function App() {
   }, []);
 
   return (
-    <main className="relative h-screen w-full overflow-hidden bg-[#030a07]">
+    <main className="h-viewport-safe relative w-full overflow-hidden overscroll-none bg-[#030a07]">
       {/* Thin Emerald Scroll Progress Bar */}
       <div
         aria-hidden="true"
@@ -2710,11 +2795,11 @@ export default function App() {
         </div>
       </header>
 
-      <div className="fixed inset-0 h-screen w-full overflow-hidden">
+      <div className="vfx-scene-stage fixed inset-0 w-full overflow-hidden">
         <div
           ref={mountRef}
           aria-hidden="true"
-          className="absolute inset-0 h-full w-full origin-center will-change-transform"
+          className="pointer-events-none absolute inset-0 h-full w-full origin-center will-change-transform"
         />
 
         {/* Scene 1: VFX Shot Breakdown (Introduction) */}
@@ -3154,7 +3239,7 @@ export default function App() {
           <div className="outer">
             <div className="inner">
               <div
-                className={`bg relative flex h-full w-full items-start justify-center overflow-y-auto px-6 pt-[78px] pb-[78px] md:items-center md:overflow-visible md:px-[5.6vw] md:pt-[84px] md:pb-6 ${
+                className={`bg relative flex h-full w-full items-start justify-center overflow-y-auto overscroll-contain px-6 pt-[78px] pb-[78px] touch-pan-y md:items-center md:overflow-visible md:px-[5.6vw] md:pt-[84px] md:pb-6 ${
                   activeScene === 3 && !anyModalOpen
                     ? 'pointer-events-auto md:pointer-events-none'
                     : 'pointer-events-none'
