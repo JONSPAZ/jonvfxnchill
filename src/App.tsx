@@ -1189,11 +1189,33 @@ export default function App() {
         ) ?? [],
       );
 
+      const heroSectionIndex = sections.findIndex((s) => s.id === 'home');
+      const skipHeroSplitText =
+        window.innerWidth < 768 || 'ontouchstart' in window;
+
+      const applyDirectHeroGradient = (el: HTMLElement) => {
+        el.style.backgroundImage =
+          'linear-gradient(138deg, #f3fdf8 0%, #dcf6e6 25%, #84c9a0 52%, #4ea175 78%, #2b6d4d 100%)';
+        el.style.webkitBackgroundClip = 'text';
+        el.style.backgroundClip = 'text';
+        el.style.color = 'transparent';
+        el.style.setProperty('-webkit-text-fill-color', 'transparent');
+        el.style.willChange = 'auto';
+      };
+
+      if (skipHeroSplitText && subLineRef.current) {
+        subLineRef.current
+          .querySelectorAll<HTMLElement>('.hero-sub-gradient')
+          .forEach((wordEl) => {
+            wordEl.style.willChange = 'auto';
+          });
+      }
+
       const ensureMobileHeroVisible = () => {
-        if (window.innerWidth >= 768) return;
         const heroHeading = titleBlockRef.current as SplitTextTarget | null;
         if (heroHeading) {
           gsap.set(heroHeading, {
+            autoAlpha: 1,
             opacity: 1,
             visibility: 'visible',
             scale: 1,
@@ -1201,10 +1223,12 @@ export default function App() {
           if (heroHeading._split) {
             gsap.set(heroHeading._split.lines, {
               y: 0,
+              autoAlpha: 1,
               opacity: 1,
               visibility: 'visible',
             });
             gsap.set(heroHeading._split.chars, {
+              autoAlpha: 1,
               opacity: 1,
               visibility: 'visible',
               yPercent: 0,
@@ -1214,6 +1238,7 @@ export default function App() {
         const heroMeta = heroMeta1Ref.current;
         if (heroMeta) {
           gsap.set(heroMeta, {
+            autoAlpha: 1,
             opacity: 1,
             visibility: 'visible',
             pointerEvents: 'auto',
@@ -1229,6 +1254,16 @@ export default function App() {
         }
         const isStatementHeading = h.classList.contains('statement');
         const isHeroHeading = h === titleBlockRef.current;
+        if (isHeroHeading && skipHeroSplitText) {
+          applyDirectHeroGradient(h);
+          gsap.set(h, {
+            autoAlpha: 1,
+            opacity: 1,
+            visibility: 'visible',
+            scale: 1,
+          });
+          return;
+        }
         const split = new SplitText(
           h,
           isStatementHeading
@@ -1253,7 +1288,7 @@ export default function App() {
                   h._split = self;
                   if (
                     isHeroHeading &&
-                    currentSceneRef.current === 1 &&
+                    currentSceneRef.current === heroSectionIndex &&
                     !isSceneAnimating
                   ) {
                     ensureMobileHeroVisible();
@@ -1350,6 +1385,7 @@ export default function App() {
         });
       };
 
+      gsap.set(sections, { autoAlpha: 0, zIndex: 0 });
       gsap.set(metas.filter(Boolean), { autoAlpha: 0, pointerEvents: 'none' });
       if (statementKicker) gsap.set(statementKicker, { autoAlpha: 0, y: 14 });
       gsap.set(
@@ -1457,8 +1493,24 @@ export default function App() {
           onComplete: () => {
             animating = false;
             isSceneAnimating = false;
-            if (index === 1 && window.innerWidth < 768) {
-              ensureMobileHeroVisible();
+            if (index === heroSectionIndex) {
+              const heroVisibleEls = [
+                sections[heroSectionIndex],
+                bgs[heroSectionIndex],
+                titleBlockRef.current,
+                heroMeta1Ref.current,
+              ].filter(Boolean);
+              gsap.set(heroVisibleEls, {
+                autoAlpha: 1,
+                opacity: 1,
+                visibility: 'visible',
+              });
+              if (heroMeta1Ref.current) {
+                gsap.set(heroMeta1Ref.current, { pointerEvents: 'auto' });
+              }
+              if (window.innerWidth < 768 || skipHeroSplitText) {
+                ensureMobileHeroVisible();
+              }
             }
             measureAreaTextCoords();
             applyAreaTextReactions();
@@ -1596,6 +1648,17 @@ export default function App() {
                 duration: 0.42,
                 ease: 'power2.in',
                 stagger: { each: 0.008, from: 'random' },
+              },
+              0,
+            );
+          } else if (outgoingHeading) {
+            gsap.killTweensOf(outgoingHeading);
+            tl.to(
+              outgoingHeading,
+              {
+                autoAlpha: 0,
+                duration: 0.35,
+                ease: 'power2.in',
               },
               0,
             );
@@ -1755,6 +1818,30 @@ export default function App() {
               },
             },
             0.35,
+          );
+        } else if (incomingHeading) {
+          gsap.killTweensOf(incomingHeading);
+          tl.fromTo(
+            incomingHeading,
+            { autoAlpha: 0, y: 18 * dFactor },
+            {
+              autoAlpha: 1,
+              opacity: 1,
+              visibility: 'visible',
+              y: 0,
+              duration: 0.65,
+              ease: 'power2.out',
+              onComplete: () => {
+                gsap.set(incomingHeading, {
+                  autoAlpha: 1,
+                  opacity: 1,
+                  visibility: 'visible',
+                  y: 0,
+                  scale: 1,
+                });
+              },
+            },
+            0.25,
           );
         }
 
@@ -2253,12 +2340,17 @@ export default function App() {
     );
 
     let lastObservedW = initW;
+    let lastObservedH = initH;
     const resizeObserver = new ResizeObserver((entries) => {
       for (const entry of entries) {
         const w = Math.max(Math.floor(entry.contentRect.width), 1);
         const h = Math.max(Math.floor(entry.contentRect.height), 1);
         const widthChanged = w !== lastObservedW;
+        if (!widthChanged && Math.abs(h - lastObservedH) < 120) {
+          continue;
+        }
         lastObservedW = w;
+        lastObservedH = h;
         resize(w, h, widthChanged);
       }
     });
@@ -2290,6 +2382,14 @@ export default function App() {
       container.style.transform = '';
       if (sectionParallaxRef.current)
         sectionParallaxRef.current.style.transform = '';
+      if (titleBlockRef.current) {
+        titleBlockRef.current.style.backgroundImage = '';
+        titleBlockRef.current.style.webkitBackgroundClip = '';
+        titleBlockRef.current.style.backgroundClip = '';
+        titleBlockRef.current.style.color = '';
+        titleBlockRef.current.style.removeProperty('-webkit-text-fill-color');
+        titleBlockRef.current.style.willChange = '';
+      }
       if (titleMagRef.current) titleMagRef.current.style.transform = '';
       if (subMagRef.current) subMagRef.current.style.transform = '';
       if (scrollProgressRef.current)
