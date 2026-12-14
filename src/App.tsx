@@ -90,6 +90,7 @@ const fragmentShader = /* glsl */ `
   precision highp float;
 
   uniform sampler2D uBgTex;
+  uniform float uHasBgTex;
   uniform vec2 uResolution;
   uniform float uTexAspect;
   uniform vec2 uMouse;
@@ -180,6 +181,23 @@ const fragmentShader = /* glsl */ `
     return accum / wSum;
   }
 
+  vec3 proceduralObsidianBg(vec2 uv) {
+    vec3 col = vec3(0.0118, 0.0392, 0.0314);
+    float dTopLeft = length((uv - vec2(0.0, 1.0)) * vec2(1.0, 0.5625));
+    float wTopLeft = smoothstep(0.68, 0.0, dTopLeft);
+    col = mix(col, vec3(0.0588, 0.2196, 0.1725), wTopLeft * 0.85);
+
+    float dTopRight = length((uv - vec2(1.0, 1.0)) * vec2(1.0, 0.5625));
+    float wTopRight = smoothstep(0.52, 0.0, dTopRight);
+    col = mix(col, vec3(0.0392, 0.0627, 0.1490), wTopRight * 0.72);
+
+    float dBottomRight = length((uv - vec2(1.0, 0.0)) * vec2(1.0, 0.5625));
+    float wBottomRight = smoothstep(0.62, 0.0, dBottomRight);
+    col = mix(col, vec3(0.0863, 0.2706, 0.2039), wBottomRight * 0.82);
+
+    return col;
+  }
+
   void main() {
     float aspect = uResolution.x / max(uResolution.y, 1.0);
     float refAspect = aspect / max(uTexAspect, 0.001);
@@ -194,7 +212,9 @@ const fragmentShader = /* glsl */ `
     vec2 warpedScreenUv = vUv - vec2(dM.x / max(refAspect, 0.001), dM.y) * (warpFalloff * warpStrength);
 
     vec2 bgUv = toCoverUv(warpedScreenUv, aspect, uTexAspect);
-    vec3 srgb = sampleDebandedBg(bgUv, gl_FragCoord.xy);
+    vec3 srgb = uHasBgTex > 0.5
+      ? sampleDebandedBg(bgUv, gl_FragCoord.xy)
+      : proceduralObsidianBg(bgUv);
 
     if (uMouseActive > 0.001) {
       float cursorGlow = (exp(-r2M * 17.5) * 0.56 + exp(-r2M * 5.6) * 0.44) * uMouseActive;
@@ -381,15 +401,20 @@ export default function App() {
 
     const initW = Math.max(container.clientWidth, 1);
     const initH = Math.max(container.clientHeight, 1);
+    const isMobileOrTouch = () =>
+      window.innerWidth < 768 || (navigator.maxTouchPoints || 0) > 0;
+    const mobileOrTouchInit = isMobileOrTouch();
 
     // Rich emerald-obsidian procedural fallback texture when 5K asset is absent
     const fallbackCanvas = document.createElement('canvas');
-    fallbackCanvas.width = 1024;
-    fallbackCanvas.height = 576;
+    fallbackCanvas.width = mobileOrTouchInit ? 2 : 1024;
+    fallbackCanvas.height = mobileOrTouchInit ? 2 : 576;
     const fctx = fallbackCanvas.getContext('2d');
     if (fctx) {
       fctx.fillStyle = '#030a08';
       fctx.fillRect(0, 0, fallbackCanvas.width, fallbackCanvas.height);
+
+      if (!mobileOrTouchInit) {
 
       const gTopLeft = fctx.createRadialGradient(
         0,
@@ -431,6 +456,7 @@ export default function App() {
       gBottomRight.addColorStop(1, 'rgba(3, 10, 8, 0)');
       fctx.fillStyle = gBottomRight;
       fctx.fillRect(0, 0, fallbackCanvas.width, fallbackCanvas.height);
+      }
     }
 
     const fallbackTex = new THREE.CanvasTexture(fallbackCanvas);
@@ -448,6 +474,7 @@ export default function App() {
     const material = new THREE.ShaderMaterial({
       uniforms: {
         uBgTex: { value: fallbackTex as THREE.Texture },
+        uHasBgTex: { value: 0 },
         uResolution: { value: new THREE.Vector2(initW, initH) },
         uTexAspect: { value: 16 / 9 },
         uMouse: { value: new THREE.Vector2(0.5, 0.5) },
@@ -766,14 +793,21 @@ export default function App() {
       });
     };
 
-    const measureAreaTextCoords = () => {
-      reactiveAreaNodes = [];
-
+    const syncHeadlineCharGradients = () => {
       syncSplitHeadingGradient(
         titleBlockRef.current as SplitTextTarget | null,
         'headline-char-gradient',
         true,
       );
+    };
+
+    const measureAreaTextCoords = (syncHeadlineChars = true) => {
+      if (syncHeadlineChars) {
+        reactiveAreaNodes = [];
+        syncHeadlineCharGradients();
+      } else {
+        reactiveAreaNodes = reactiveAreaNodes.filter((n) => n.isHeroChar);
+      }
       syncSplitHeadingGradient(
         statementRef.current as SplitTextTarget | null,
         'statement-char-gradient',
@@ -814,7 +848,7 @@ export default function App() {
       });
     };
 
-    const measureMagneticBounds = () => {
+    const measureMagneticBounds = (syncHeadlineChars = true) => {
       const titleEl = titleMagRef.current;
       if (titleEl) {
         const rect = titleEl.getBoundingClientRect();
@@ -837,9 +871,11 @@ export default function App() {
           (subMagY + subScrollY);
         subRest.radius = Math.max(rect.width, rect.height) * 1.15 + 200;
       }
-      syncWordGradients(titleBlockRef.current);
+      if (syncHeadlineChars) {
+        syncWordGradients(titleBlockRef.current);
+      }
       syncWordGradients(subLineRef.current);
-      measureAreaTextCoords();
+      measureAreaTextCoords(syncHeadlineChars);
     };
 
     const updateMagneticTargets = () => {
@@ -1100,16 +1136,19 @@ export default function App() {
       rafId = requestAnimationFrame(tick);
     };
 
-    const resize = (w: number, h: number) => {
+    const resize = (w: number, h: number, syncHeadlineChars = true) => {
       viewportW = w;
       viewportH = h;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(
+        window.devicePixelRatio || 1,
+        isMobileOrTouch() ? 1.5 : 2,
+      );
       renderer.setPixelRatio(dpr);
       renderer.setSize(w, h, false);
       material.uniforms.uResolution.value.set(w * dpr, h * dpr);
       computeScrollOffsets();
       applyMagneticTransforms();
-      measureMagneticBounds();
+      measureMagneticBounds(syncHeadlineChars);
       updateMagneticTargets();
       renderNow();
     };
@@ -1150,6 +1189,38 @@ export default function App() {
         ) ?? [],
       );
 
+      const ensureMobileHeroVisible = () => {
+        if (window.innerWidth >= 768) return;
+        const heroHeading = titleBlockRef.current as SplitTextTarget | null;
+        if (heroHeading) {
+          gsap.set(heroHeading, {
+            opacity: 1,
+            visibility: 'visible',
+            scale: 1,
+          });
+          if (heroHeading._split) {
+            gsap.set(heroHeading._split.lines, {
+              y: 0,
+              opacity: 1,
+              visibility: 'visible',
+            });
+            gsap.set(heroHeading._split.chars, {
+              opacity: 1,
+              visibility: 'visible',
+              yPercent: 0,
+            });
+          }
+        }
+        const heroMeta = heroMeta1Ref.current;
+        if (heroMeta) {
+          gsap.set(heroMeta, {
+            opacity: 1,
+            visibility: 'visible',
+            pointerEvents: 'auto',
+          });
+        }
+      };
+
       headings.forEach((h) => {
         if (!h) return;
         if (h._split) {
@@ -1157,6 +1228,7 @@ export default function App() {
           h._split = undefined;
         }
         const isStatementHeading = h.classList.contains('statement');
+        const isHeroHeading = h === titleBlockRef.current;
         const split = new SplitText(
           h,
           isStatementHeading
@@ -1177,6 +1249,16 @@ export default function App() {
             : {
                 type: 'chars,words,lines',
                 linesClass: 'clip-text',
+                onSplit: (self) => {
+                  h._split = self;
+                  if (
+                    isHeroHeading &&
+                    currentSceneRef.current === 1 &&
+                    !isSceneAnimating
+                  ) {
+                    ensureMobileHeroVisible();
+                  }
+                },
               },
         );
         h._split = split;
@@ -1375,6 +1457,9 @@ export default function App() {
           onComplete: () => {
             animating = false;
             isSceneAnimating = false;
+            if (index === 1 && window.innerWidth < 768) {
+              ensureMobileHeroVisible();
+            }
             measureAreaTextCoords();
             applyAreaTextReactions();
             if (prevIndex >= 0) {
@@ -1606,7 +1691,11 @@ export default function App() {
                 duration: 0.65,
                 ease: 'power2.out',
                 onComplete: () => {
-                  gsap.set(incomingMeta, { pointerEvents: 'auto' });
+                  gsap.set(incomingMeta, {
+                    opacity: 1,
+                    visibility: 'visible',
+                    pointerEvents: 'auto',
+                  });
                 },
               },
               0.62,
@@ -1641,7 +1730,11 @@ export default function App() {
             0.45,
           );
         } else if (incomingHeading && incomingSplit) {
-          gsap.set(incomingHeading, { scale: 1, autoAlpha: 1 });
+          gsap.set(incomingHeading, {
+            scale: 1,
+            opacity: 1,
+            visibility: 'visible',
+          });
           gsap.set(incomingSplit.lines, { y: 0 });
           tl.fromTo(
             incomingSplit.chars,
@@ -1652,6 +1745,14 @@ export default function App() {
               duration: 1,
               ease: 'power2',
               stagger: { each: 0.02, from: 'random' },
+              onComplete: () => {
+                if (
+                  incomingHeading === titleBlockRef.current &&
+                  window.innerWidth < 768
+                ) {
+                  ensureMobileHeroVisible();
+                }
+              },
             },
             0.35,
           );
@@ -2030,35 +2131,38 @@ export default function App() {
       setupSceneAnimations();
     }
 
-    const loader = new THREE.TextureLoader();
-    loader.load(
-      '/assets/aistudio/vfx-background-layer-5k_9638f24a.jpg',
-      (tex) => {
-        if (disposed) {
-          tex.dispose();
-          return;
-        }
-        tex.colorSpace = THREE.NoColorSpace;
-        tex.minFilter = THREE.LinearFilter;
-        tex.magFilter = THREE.LinearFilter;
-        tex.wrapS = THREE.ClampToEdgeWrapping;
-        tex.wrapT = THREE.ClampToEdgeWrapping;
-        tex.generateMipmaps = false;
-        tex.needsUpdate = true;
+    if (!mobileOrTouchInit) {
+      const loader = new THREE.TextureLoader();
+      loader.load(
+        '/assets/aistudio/vfx-background-layer-5k_9638f24a.jpg',
+        (tex) => {
+          if (disposed) {
+            tex.dispose();
+            return;
+          }
+          tex.colorSpace = THREE.NoColorSpace;
+          tex.minFilter = THREE.LinearFilter;
+          tex.magFilter = THREE.LinearFilter;
+          tex.wrapS = THREE.ClampToEdgeWrapping;
+          tex.wrapT = THREE.ClampToEdgeWrapping;
+          tex.generateMipmaps = false;
+          tex.needsUpdate = true;
 
-        loadedBgTex = tex;
-        material.uniforms.uBgTex.value = tex;
-        const img = tex.image as HTMLImageElement | undefined;
-        if (img && img.width > 0 && img.height > 0) {
-          material.uniforms.uTexAspect.value = img.width / img.height;
-        }
-        renderNow();
-      },
-      undefined,
-      () => {
-        // Silently keep procedural emerald-obsidian fallback texture
-      },
-    );
+          loadedBgTex = tex;
+          material.uniforms.uBgTex.value = tex;
+          material.uniforms.uHasBgTex.value = 1;
+          const img = tex.image as HTMLImageElement | undefined;
+          if (img && img.width > 0 && img.height > 0) {
+            material.uniforms.uTexAspect.value = img.width / img.height;
+          }
+          renderNow();
+        },
+        undefined,
+        () => {
+          // Silently keep procedural emerald-obsidian shader background
+        },
+      );
+    }
 
     const onPointerMove = (e: PointerEvent) => {
       pointerClientX = e.clientX;
@@ -2148,11 +2252,14 @@ export default function App() {
       onContextRestored,
     );
 
+    let lastObservedW = initW;
     const resizeObserver = new ResizeObserver((entries) => {
       for (const entry of entries) {
         const w = Math.max(Math.floor(entry.contentRect.width), 1);
         const h = Math.max(Math.floor(entry.contentRect.height), 1);
-        resize(w, h);
+        const widthChanged = w !== lastObservedW;
+        lastObservedW = w;
+        resize(w, h, widthChanged);
       }
     });
     resizeObserver.observe(container);
