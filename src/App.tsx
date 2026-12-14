@@ -1157,6 +1157,7 @@ export default function App() {
     resize(initW, initH);
 
     let gsapObserver: Observer | null = null;
+    let detachTouchSwipe: (() => void) | null = null;
     let nudgeTween: gsap.core.Timeline | null = null;
     let fontsFallbackTimer: number | null = null;
     let sceneInitRan = false;
@@ -1759,8 +1760,18 @@ export default function App() {
           );
         }
 
+        const isMobileDevice =
+          window.innerWidth < 768 || skipHeroSplitText;
+
         gsap.set(sections[index], { autoAlpha: 1, zIndex: 1 });
-        if (index === 0 || index === 2 || index === 4) {
+        if (index === 0 && isMobileDevice) {
+          gsap.killTweensOf(bgs[index]);
+          gsap.set(bgs[index], {
+            autoAlpha: 1,
+            opacity: 1,
+            visibility: 'visible',
+          });
+        } else if (index === 0 || index === 2 || index === 4) {
           tl.fromTo(
             bgs[index],
             { autoAlpha: 0 },
@@ -1989,16 +2000,24 @@ export default function App() {
           ].filter(Boolean);
           if (breakdownUi.length > 0) {
             gsap.killTweensOf(breakdownUi);
-            tl.fromTo(
-              breakdownUi,
-              { autoAlpha: 0 },
-              {
+            if (isMobileDevice) {
+              gsap.set(breakdownUi, {
                 autoAlpha: 1,
-                duration: 0.8,
-                ease: 'power2.out',
-              },
-              0.6,
-            );
+                opacity: 1,
+                visibility: 'visible',
+              });
+            } else {
+              tl.fromTo(
+                breakdownUi,
+                { autoAlpha: 0 },
+                {
+                  autoAlpha: 1,
+                  duration: 0.8,
+                  ease: 'power2.out',
+                },
+                0.6,
+              );
+            }
           }
         }
 
@@ -2232,57 +2251,52 @@ export default function App() {
       };
 
       gotoSceneRef.current = gotoSection;
-      if (introRevealedRef.current && currentIndex === -1) {
-        gotoSection(0, 1);
-      }
       stepBreakdownRef.current = stepBreakdown;
       selectBreakdownStepRef.current = selectBreakdownStep;
       stepShowcaseCardRef.current = stepShowcaseCard;
       selectShowcaseCardRef.current = selectShowcaseCard;
 
-      const isTouchObserver =
-        window.innerWidth < 768 || 'ontouchstart' in window;
+      const handleAdvance = () => {
+        if (currentIndex === 0) {
+          stepBreakdown(1);
+          return;
+        }
+        if (currentIndex === 2) {
+          stepShowcaseCard(1);
+          return;
+        }
+        if (currentIndex >= sections.length - 1) {
+          gotoSection(1, 1);
+          return;
+        }
+        gotoSection(currentIndex + 1, 1);
+      };
+
+      const handleRetreat = () => {
+        if (currentIndex === 0) {
+          stepBreakdown(-1);
+          return;
+        }
+        if (currentIndex === 2) {
+          stepShowcaseCard(-1);
+          return;
+        }
+        if (currentIndex <= 0) {
+          triggerBoundaryParallax(1);
+          return;
+        }
+        gotoSection(currentIndex - 1, -1);
+      };
 
       gsapObserver = Observer.create({
         target: window,
-        type: 'wheel,touch,pointer',
+        type: 'wheel',
         wheelSpeed: -1,
-        dragMinimum: isTouchObserver ? 12 : 24,
         tolerance: 10,
-        preventDefault: true,
-        allowClicks: true,
+        preventDefault: false,
         ignore: 'iframe, input, [role="dialog"]',
-        ignoreCheck: (e) => {
-          const target = e.target as Element | null;
-          if (
-            modalOpenRef.current ||
-            Boolean(target?.closest('iframe, input, textarea, [role="dialog"]'))
-          ) {
-            return true;
-          }
-          if (currentIndex === 3) {
-            const aboutScroller =
-              sections[3]?.querySelector<HTMLElement>('.bg');
-            if (
-              aboutScroller &&
-              aboutScroller.scrollHeight > aboutScroller.clientHeight + 6 &&
-              (!target || aboutScroller.contains(target))
-            ) {
-              (e as Event & { _gsapAllow?: boolean })._gsapAllow = true;
-            }
-          }
-          return false;
-        },
         onDown: () => {
           if (modalOpenRef.current || animating) return;
-          if (currentIndex === 0) {
-            stepBreakdown(-1);
-            return;
-          }
-          if (currentIndex === 2) {
-            stepShowcaseCard(-1);
-            return;
-          }
           if (currentIndex === 3) {
             const aboutScroller = sections[3]?.querySelector<HTMLElement>('.bg');
             if (
@@ -2293,22 +2307,10 @@ export default function App() {
               return;
             }
           }
-          if (currentIndex <= 0) {
-            triggerBoundaryParallax(1);
-            return;
-          }
-          gotoSection(currentIndex - 1, -1);
+          handleRetreat();
         },
         onUp: () => {
           if (modalOpenRef.current || animating) return;
-          if (currentIndex === 0) {
-            stepBreakdown(1);
-            return;
-          }
-          if (currentIndex === 2) {
-            stepShowcaseCard(1);
-            return;
-          }
           if (currentIndex === 3) {
             const aboutScroller = sections[3]?.querySelector<HTMLElement>('.bg');
             if (
@@ -2320,13 +2322,78 @@ export default function App() {
               return;
             }
           }
-          if (currentIndex >= sections.length - 1) {
-            gotoSection(1, 1);
-            return;
-          }
-          gotoSection(currentIndex + 1, 1);
+          handleAdvance();
         },
       });
+
+      let touchStartY = 0;
+      let touchStartX = 0;
+      let touchIgnored = false;
+
+      const onTouchStart = (e: TouchEvent) => {
+        if (e.touches.length !== 1 || modalOpenRef.current) {
+          touchIgnored = true;
+          return;
+        }
+        const target = e.target as Element | null;
+        if (target?.closest('[role="dialog"], iframe')) {
+          touchIgnored = true;
+          return;
+        }
+        touchIgnored = false;
+        touchStartY = e.touches[0].clientY;
+        touchStartX = e.touches[0].clientX;
+      };
+
+      const onTouchEnd = (e: TouchEvent) => {
+        if (touchIgnored || modalOpenRef.current || animating) return;
+        const target = e.target as Element | null;
+        if (target?.closest('[role="dialog"], iframe')) return;
+        const touch = e.changedTouches[0];
+        if (!touch) return;
+
+        const deltaY = touchStartY - touch.clientY;
+        const deltaX = touchStartX - touch.clientX;
+        if (Math.abs(deltaY) <= 36 || Math.abs(deltaY) <= Math.abs(deltaX)) {
+          return;
+        }
+
+        if (currentIndex === 3) {
+          const aboutScroller = sections[3]?.querySelector<HTMLElement>('.bg');
+          if (
+            aboutScroller &&
+            aboutScroller.scrollHeight > aboutScroller.clientHeight + 6
+          ) {
+            if (
+              deltaY > 0 &&
+              aboutScroller.scrollTop + aboutScroller.clientHeight <
+                aboutScroller.scrollHeight - 4
+            ) {
+              return;
+            }
+            if (deltaY < 0 && aboutScroller.scrollTop > 4) {
+              return;
+            }
+          }
+        }
+
+        if (deltaY > 0) {
+          handleAdvance();
+        } else {
+          handleRetreat();
+        }
+      };
+
+      window.addEventListener('touchstart', onTouchStart, { passive: true });
+      window.addEventListener('touchend', onTouchEnd, { passive: true });
+      detachTouchSwipe = () => {
+        window.removeEventListener('touchstart', onTouchStart);
+        window.removeEventListener('touchend', onTouchEnd);
+      };
+
+      if (introRevealedRef.current && currentIndex === -1) {
+        gotoSection(0, 1);
+      }
       } catch (err) {
         console.error('[VFX] Scene initialization failed:', err);
         revealStaticHeroFallback();
@@ -2496,6 +2563,7 @@ export default function App() {
         scrollIdleTimerRef.current = null;
       }
       gsapObserver?.kill();
+      detachTouchSwipe?.();
       nudgeTween?.kill();
       resizeObserver.disconnect();
       window.removeEventListener('pointermove', onPointerMove);
