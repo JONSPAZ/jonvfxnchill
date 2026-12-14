@@ -1,5 +1,3 @@
-import vfxAetherDrift from '../assets/images/vfx_aether_drift_1796846108733.jpg';
-
 export type ProjectCategory =
   | 'Compositing'
   | 'Environment'
@@ -58,7 +56,7 @@ export const SHOWCASE_PROJECTS: ShowcaseProject[] = [
     format: 'McLaren Automotive R&D',
     year: '2025',
     duration: '0:04',
-    poster: vfxAetherDrift,
+    videoUrl: '/assets/aistudio/mclaren_automotive_f2417851.mp4',
     breakdown: '',
     accentHex: '#7ad3b0',
   },
