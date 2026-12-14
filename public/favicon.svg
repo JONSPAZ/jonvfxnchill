@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Jon Chilling With VFX">
+  <rect
+    x="2"
+    y="2"
+    width="60"
+    height="60"
+    rx="14"
+    ry="14"
+    fill="#030906"
+    stroke="#84c9a0"
+    stroke-opacity="0.45"
+    stroke-width="2"
+  />
+  <circle cx="38.2" cy="12.6" r="2.75" fill="#f1fcf5" />
+  <path
+    d="M 37.2 21.8 C 36.2 30.0, 36.0 38.2, 36.4 45.0 C 36.7 50.6, 32.6 53.6, 27.0 52.8 C 20.6 51.8, 18.2 47.2, 20.8 42.6 C 23.4 37.8, 34.4 36.2, 44.2 37.6"
+    fill="none"
+    stroke="#f1fcf5"
+    stroke-width="4.2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>
